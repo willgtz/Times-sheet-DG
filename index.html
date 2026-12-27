@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Time clock</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Time clock">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap">
+<style>
+/* Deep sea in both themes; the timesheet itself is white paper so it screenshots and prints cleanly */
+:root,:root[data-theme]{color-scheme:dark;--bg:#0a2540;--up:#12345a;--line:#2a4c74;--ink:#fff;--soft:#b9cee4;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--ink);font:16px/1.45 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;padding:0 14px;border-radius:12px;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+h1,h2,p{margin:0}h2{font-size:20px;font-weight:600}
+.soft{color:var(--soft)}[hidden]{display:none!important}
+.line{border:1px solid var(--line)}.fill{background:var(--sky);color:#0a2540;font-weight:600}
+main{max-width:1000px;margin:auto;padding:0 max(16px,3vw) 104px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:1000px;margin:auto;padding:10px max(16px,3vw) 0;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:17px;font-weight:600}
+#warn{max-width:1000px;margin:8px auto 0;padding:0 max(16px,3vw)}#warn p{background:var(--pink);color:#0a2540;font-weight:500;border-radius:12px;padding:10px 14px}
+</style>
+<header><h1 id="who">Time clock</h1><button id="gear" class="line">Settings</button></header>
+<div id="warn" role="status" hidden><p></p></div>
+<main>
+<style>
+#home .clock{padding:18px 0 22px;text-align:center}
+#state{font-size:17px}
+#big{font-size:clamp(68px,22vw,124px);font-weight:300;line-height:1.05;letter-spacing:-.03em}
+#punch{width:100%;max-width:440px;min-height:76px;font-size:24px;font-weight:700;border-radius:22px;margin-top:14px;background:var(--sky);color:#0a2540}
+#punch.out{background:var(--pink)}#punch:active{transform:scale(.98)}
+#sync{font-size:14px;min-height:21px;margin:8px 0}
+.wk{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:4px}
+.wk b{font-size:44px;font-weight:300;line-height:1;white-space:nowrap}
+.day{display:grid;grid-template-columns:62px minmax(0,1fr) 72px;gap:10px;align-items:center;width:100%;padding:0;border-radius:0;border-top:1px solid var(--line);text-align:left}
+.day i{display:block;height:16px;border-radius:4px;background:var(--sky)}.day.now i{background:var(--pink)}
+.day.now span:first-child{font-weight:700}.day span:last-child{text-align:right;font-weight:600}.day.none span:last-child{color:var(--soft);font-weight:400}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);margin-top:18px}
+.stats div{padding:14px 0 14px 12px;border-left:1px solid var(--line)}.stats div:first-child{border:0;padding-left:0}
+.stats b{display:block;font-size:24px;font-weight:400;white-space:nowrap}.stats span{font-size:14px;color:var(--soft)}
+@media(min-width:800px){#home{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;padding-top:28px}}
+</style>
+<section id="home">
+  <div class="clock">
+    <p id="state" class="soft">Opening your hours…</p>
+    <div id="big">0:00</div>
+    <button id="punch" disabled>Clock in</button>
+    <p id="sync" class="soft" role="status"></p>
+    <button id="forgot" class="line">Forgot to punch? Add a shift</button>
+  </div>
+  <div>
+    <div class="wk"><div><h2>This week</h2><p id="wkr" class="soft"></p></div><b id="wkt">0h</b></div>
+    <div id="days"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</section>
+<style>
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 10px}
+.nav b{font-size:20px;font-weight:600;text-align:center}.nav button{min-width:52px;font-size:22px;border:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;align-items:center;width:100%;border-radius:0;border-top:1px solid var(--line);padding:0;min-height:50px;text-align:left;gap:10px}
+.row b{white-space:nowrap}
+#jump{display:block;width:100%;height:50px;margin:0 0 18px;padding:0 12px;font-size:17px;border-radius:12px;border:1px solid var(--line);background:var(--up);color:var(--ink)}
+.wt{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--up);border-radius:10px;padding:0 12px;font-weight:600;margin-top:16px;text-align:left}
+#hl .row{border-top:0;border-bottom:1px solid var(--line);padding:9px 12px}#hl small{font-size:15px}
+</style>
+<section id="history" hidden>
+  <div class="nav"><button id="yp" aria-label="Previous month">‹</button><b id="ml"></b><button id="yn" aria-label="Next month">›</button></div>
+  <div style="text-align:center;margin-bottom:14px"><b id="mt" style="font-size:52px;font-weight:300;line-height:1.1;display:block"></b><span class="soft" id="md"></span></div>
+  <select id="jump" aria-label="Go to another month"></select>
+  <button id="hadd" class="line" style="width:100%">Add a missed shift</button>
+  <div id="hl"></div>
+</section>
+<style>
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--up);border-radius:14px;padding:4px;margin-top:12px}
+.seg [aria-pressed=true]{background:var(--sky);color:#0a2540;font-weight:600}
+#paper{background:#fff;color:#0a2540;border-radius:6px;padding:18px 16px;max-width:560px;margin:auto}
+#paper .top{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #0a2540;padding-bottom:10px}
+#paper h2{font-size:22px;line-height:1.15;overflow-wrap:anywhere}#paper p{font-size:14px;color:#41597a}
+#paper .tot{text-align:right;white-space:nowrap}#paper .tot b{display:block;font-size:30px;font-weight:600;line-height:1.1}
+#paper .r{display:grid;grid-template-columns:98px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid #d5e0ec;font-size:15px}
+#paper .r b{white-space:nowrap}#paper .r span{color:#2c4668}#paper .off{color:#6a7f99}#paper .off b{font-weight:400}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:560px;margin:14px auto 8px}
+.acts button{min-height:52px;border:1px solid var(--line)}.acts .fill{border:0}
+.hint{max-width:560px;margin:auto;font-size:15px}
+</style>
+<section id="sheet" hidden>
+  <div class="seg" id="seg"><button data-k="week">Week</button><button data-k="month">Month</button><button data-k="year">Year</button></div>
+  <div class="nav"><button id="pp" aria-label="Earlier">‹</button><b id="pl"></b><button id="pn" aria-label="Later">›</button></div>
+  <div id="paper"></div>
+  <div class="acts"><button id="pdf" class="fill dl">Save PDF</button><button id="xls" class="fill dl">Save spreadsheet</button><button id="png" class="dl">Save picture</button><button id="copy">Copy as text</button></div>
+  <p class="hint soft" id="dlh">You can also screenshot the white timesheet and text it.</p>
+</section>
+</main>
+<style>
+#tabs{position:fixed;inset:auto 0 0;background:#071b30;border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px max(6px,env(safe-area-inset-bottom,0px));z-index:2}
+#tabs button{flex:1;max-width:200px;min-height:52px;font-weight:600;color:var(--soft)}#tabs [aria-current=page]{background:var(--up);color:var(--sky)}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#fff;color:#0a2540;border-radius:14px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:48px;width:max-content;max-width:calc(100vw - 32px);z-index:3;font-weight:500}
+#toast button{color:#b3154a;font-weight:700}
+dialog{border:0;border-radius:20px;background:var(--up);color:var(--ink);width:min(460px,calc(100vw - 24px));padding:20px;max-height:88dvh;overflow:auto}
+dialog::backdrop{background:#04101ecc}
+dialog label{display:block;font-size:15px;color:var(--soft);margin-top:12px}
+dialog input,dialog select{display:block;width:100%;height:50px;margin-top:4px;padding:0 12px;font-size:17px;border-radius:12px;border:1px solid #4a6c94;background:var(--bg);color:var(--ink);-webkit-appearance:none;appearance:none;text-align:left}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.end{display:flex;gap:8px;margin-top:18px}.end button{flex:1;min-height:50px}
+.err{color:#ffb3c8;font-weight:500;margin-top:12px;min-height:23px}
+#del{color:#ffb3c8;width:100%;margin-top:6px}
+</style>
+<nav id="tabs"><button data-t="home">Clock</button><button data-t="history">History</button><button data-t="sheet">Timesheet</button></nav>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+
+<dialog id="dday"><h2 id="ddt"></h2><div id="ddl" style="margin-top:10px"></div><div class="end"><button class="line" data-x>Close</button><button class="fill" id="dda">Add a shift</button></div></dialog>
+
+<dialog id="dedit"><form id="fe"><h2 id="det">Add a shift</h2>
+<label>Date<input type="date" id="edate" required></label>
+<div class="two"><label>Clock in<input type="time" id="ein" required></label><label>Clock out<input type="time" id="eout"></label></div>
+<label>Unpaid break, minutes<input type="number" id="ebrk" inputmode="numeric" min="0" max="720" placeholder="0"></label>
+<label>Note<input type="text" id="enote" maxlength="120" placeholder="Job, place or anything to remember"></label>
+<p class="err" id="eerr" role="status"></p>
+<div class="end" style="margin-top:4px"><button type="button" class="line" data-x>Cancel</button><button class="fill">Save shift</button></div>
+<button type="button" id="del">Delete this shift</button></form></dialog>
+
+<dialog id="dset"><form id="fs"><h2>Settings</h2>
+<label>Name on the timesheet<input type="text" id="sname" maxlength="60" autocomplete="off"></label>
+<label>Employer<input type="text" id="semp" maxlength="60" autocomplete="off"></label>
+<label>Work week starts on<select id="sws"><option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option></select></label>
+<p class="err" id="serr" role="status"></p>
+<div class="end" style="margin-top:4px"><button type="button" class="line" data-x>Cancel</button><button class="fill">Save</button></div>
+</form>
+<div id="bk" style="margin-top:20px"><h2>Backup</h2><p class="soft">Save a spreadsheet of every shift ever recorded.</p><button id="all" class="line" style="width:100%;margin-top:8px">Download all hours</button></div>
+<div style="margin-top:20px"><h2>New phone</h2><p class="soft">This link opens the app with all the hours in it. Keep it private: anyone who has it can change the hours.</p><button id="mine" class="line" style="width:100%;margin-top:8px">Copy private link</button></div>
+<div id="bin" style="margin-top:20px"><h2>Deleted shifts</h2><div id="binl"></div></div></dialog>
+
+<dialog id="dlink"><form id="fl"><h2>Connect this time clock</h2><p class="soft" style="margin-top:8px">If someone sent you a link, close this and open that link again. If you are setting this up, paste the web app link from Google.</p>
+<label>Web app link<input type="text" id="lurl" autocomplete="off" autocapitalize="off" placeholder="https://script.google.com/macros/s/…"></label>
+<p class="err" id="lerr" role="status"></p><button class="fill" style="width:100%;min-height:50px">Connect</button></form></dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const M='January February March April May June July August September October November December'.split(' '),D='Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+const p2=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+const day=(d,n=0)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),from=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const clock=t=>{const d=new Date(t),h=d.getHours();return (h%12||12)+':'+p2(d.getMinutes())+(h<12?' AM':' PM')};
+const dur=m=>{const h=Math.floor(m/60),r=m%60;return h&&r?h+'h '+p2(r)+'m':h||!r?h+'h':r+'m'},short=m=>Math.floor(m/60)+':'+p2(m%60);
+const md=d=>M[d.getMonth()].slice(0,3)+' '+d.getDate(),fl=t=>Math.floor(t/6e4);
+
+/* ---------- data ----------
+   Every shift is kept twice: in `store` on this phone and as a row in the Google Sheet.
+   `box` lists the ids still to send. Each sync returns the whole history, and anything the
+   Sheet is missing is sent again. Deleting only marks a shift, so it can be restored. */
+let link='',store={},box={},set={name:'',employer:'',ws:0,v:0},setDirty=false,list=[],bin=[],ready=false,busy=false,problem='',synced=0,fails=0,timer;
+const K=()=>'time-clock:'+link;
+function keep(){try{localStorage.setItem(K(),JSON.stringify({store,box,set,setDirty,synced}));localStorage.setItem('time-clock-link',link);return true}catch{return false}}
+let tab='home',yy=new Date().getFullYear(),mm=new Date().getMonth(),kind='week',at=day(new Date()),editing=null,openDay=null;
+
+const mins=s=>Math.max(0,fl(s.out??Date.now())-fl(s.in)-(s.brk||0));
+const sum=(a,b)=>list.reduce((t,s)=>s.in>=+a&&s.in<+b?t+mins(s):t,0);
+const inside=(a,b)=>list.filter(s=>s.in>=+a&&s.in<+b);
+const wkOf=d=>day(d,-((d.getDay()-set.ws+7)%7));
+const active=()=>list.findLast(s=>s.out==null);
+function build(){
+  const all=Object.entries(store).map(([id,s])=>({...s,id})).filter(s=>Number.isFinite(s.in)).sort((a,b)=>a.in-b.in);
+  list=all.filter(s=>!s.del);bin=all.filter(s=>s.del).reverse();
+}
+function put(s){
+  const{id,...d}=s;d.v=(store[id]?.v||0)+1;store[id]=d;box[id]=1;
+  if(!keep())problem='full';build();draw();flush();
+}
+const newId=t=>key(new Date(t)).slice(0,7)+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const human=s=>{const d=new Date(s.in);return{d:key(d),w:D[d.getDay()],i:clock(s.in),o:s.out==null?'':clock(s.out)}};
+async function flush(){
+  if(busy||!link)return;busy=true;clearTimeout(timer);let bad=false;
+  const ids=Object.keys(box).filter(i=>store[i]).slice(0,40),v=Object.fromEntries(ids.map(i=>[i,store[i].v])),sv=set.v,sent=setDirty;
+  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),45000);
+  try{
+    // A plain-text POST needs no preflight, which Apps Script can't answer
+    const r=await fetch('https://script.google.com/macros/s/'+link+'/exec',{method:'POST',signal:stop.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'time-clock',shifts:Object.fromEntries(ids.map(i=>[i,{s:store[i],h:human(store[i])}])),set:sent?set:undefined})});
+    let j;try{j=JSON.parse(await r.text())}catch{throw{code:'link'}}
+    if(!j.ok||!j.shifts)throw{code:'sheet'};
+    for(const i of ids)if(j.shifts[i]&&j.shifts[i].v>=v[i]&&store[i].v===v[i])delete box[i];
+    for(const[i,s]of Object.entries(j.shifts))if(Number.isFinite(s?.in)&&(s.v||0)>=(store[i]?.v||0)&&!box[i])store[i]=s;
+    for(const i in store)if((j.shifts[i]?.v||0)<store[i].v)box[i]=1;
+    if(sent&&set.v===sv)setDirty=false;
+    if(!setDirty&&j.set&&j.set.v>=set.v)set={name:String(j.set.name||''),employer:String(j.set.employer||''),ws:[0,1,2,3,4,5,6].includes(j.set.ws)?j.set.ws:0,v:j.set.v};
+    problem='';fails=0;ready=true;synced=Date.now();if(!keep())problem='full';
+  }catch(e){bad=true;fails++;problem=e?.code||'signal'}
+  clearTimeout(t);busy=false;build();draw();
+  if(Object.keys(box).length||setDirty||bad)timer=setTimeout(flush,bad?20000:100);
+}
+function status(){
+  const n=Object.keys(box).length,old=synced&&Date.now()-synced>2*864e5&&n;
+  const w=problem==='full'?'This phone is out of storage, so new punches may not be kept. Free up space, then open the app again.':
+    fails>2&&(problem==='link'||problem==='sheet')?(ready?'Your hours are safe on this phone, but they aren’t reaching the Google Sheet. ':'Can’t reach the Google Sheet. ')+'If this message stays, send a screenshot of it to whoever set this up for you.':
+    old?'Your hours are safe on this phone, but haven’t been backed up for '+Math.floor((Date.now()-synced)/864e5)+' days. Connect to Wi-Fi and open this app.':
+    !ready&&problem==='signal'?'No connection. The first time, this app needs internet to load your hours. It will keep trying.':'';
+  $('warn').hidden=!w;$('warn').firstElementChild.textContent=w;
+  $('sync').textContent=!ready?'':n||setDirty?(problem?'Saved on this phone. Backs up when you have signal.':'Saved on this phone. Backing up…'):problem?'Saved on this phone':'Saved and backed up';
+}
+function start(){
+  try{const o=JSON.parse(localStorage.getItem(K()));if(o){({store,box,set,setDirty}=o);synced=o.synced||0;ready=true}}catch{}
+  // The link stays in the address so the Home Screen icon carries it
+  if(location.hash.slice(1)!==link)history.replaceState(null,'','#'+link);
+  keep();build();draw();flush();navigator.storage?.persist?.().catch(()=>{});
+}
+addEventListener('online',flush);addEventListener('focus',()=>{if(Date.now()-synced>3e4)flush()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&link){draw();flush()}});
+
+/* ---------- drawing ---------- */
+function put1(el,html){if(el._h!==html){el._h=html;el.innerHTML=html}}
+function draw(){
+  $('who').textContent=set.name?set.name+'’s time clock':'Time clock';
+  for(const t of['home','history','sheet'])$(t).hidden=t!==tab;
+  document.querySelectorAll('#tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  ({home,history:hist,sheet})[tab]();status();if(openDay&&$('dday').open)dayList();
+}
+function tick(){
+  const a=active();if(!ready)return;
+  if(a){const s=Math.max(0,Math.floor((Date.now()-a.in)/1000)),h=Math.floor(s/3600);$('big').textContent=h+':'+p2(Math.floor(s/60)%60)+':'+p2(s%60)}
+  else $('big').textContent=short(sum(day(new Date()),day(new Date(),1)));
+}
+function home(){
+  const now=new Date(),t0=day(now),a=active(),w=wkOf(now);
+  if(ready){
+    const long=a&&Date.now()-a.in>16*36e5,today=a&&key(new Date(a.in))===key(now);
+    $('state').textContent=a?(long?'Did you forget to clock out? ':'')+'On the clock since '+clock(a.in)+(today?'':', '+md(new Date(a.in))):'Off the clock. Worked today:';
+    $('punch').textContent=a?'Clock out':'Clock in';$('punch').className=a?'out':'';$('punch').disabled=false;
+    $('forgot').textContent=long?'Fix the clock-out time':'Forgot to punch? Add a shift';$('forgot').disabled=false;
+  }
+  tick();
+  $('wkr').textContent=md(w)+' – '+md(day(w,6));$('wkt').textContent=dur(sum(w,day(w,7)));
+  const v=Array.from({length:7},(_,i)=>{const d=day(w,i);return[d,sum(d,day(d,1))]}),top=Math.max(480,...v.map(x=>x[1]));
+  put1($('days'),v.map(([d,m])=>`<button class="day ${m?'':'none'} ${+d===+t0?'now':''}" data-d="${key(d)}"><span>${D[d.getDay()].slice(0,3)} ${d.getDate()}</span><span><i style="width:${m/top*100}%"></i></span><span>${m?dur(m):'–'}</span></button>`).join(''));
+  const y=now.getFullYear(),m=now.getMonth();
+  put1($('stats'),[['Today',sum(t0,day(t0,1))],[M[m],sum(new Date(y,m,1),new Date(y,m+1,1))],[y,sum(new Date(y,0,1),new Date(y+1,0,1))]].map(([l,n])=>`<div><b>${dur(n)}</b><span>${l}</span></div>`).join(''));
+}
+function hist(){
+  const now=new Date(),a=new Date(yy,mm,1),b=new Date(yy,mm+1,1),l=inside(a,b),m=sum(a,b),n=new Set(l.map(s=>key(new Date(s.in)))).size;
+  $('ml').textContent=M[mm]+' '+yy;$('mt').textContent=dur(m);$('md').textContent=n?n+(n===1?' day worked':' days worked'):'No hours this month';$('yn').disabled=b>now;
+  const got={};for(const s of list){const k=key(new Date(s.in)).slice(0,7);got[k]=(got[k]||0)+mins(s)}
+  put1($('jump'),'<option value="">Go to another month</option>'+Object.keys(got).sort().reverse().map(k=>`<option value="${k}">${M[k.slice(5)-1]} ${k.slice(0,4)}: ${dur(got[k])}</option>`).join(''));
+  let h='',w=null;
+  for(const d of[...new Set(l.map(s=>key(new Date(s.in))))].reverse().map(from)){
+    const k=wkOf(d);if(+k!==w){w=+k;h+=`<button class="wt" data-w="${key(k)}"><span>Week of ${md(k)}</span><span>${dur(sum(k,day(k,7)))} ›</span></button>`}
+    h+=`<button class="row" data-d="${key(d)}"><span>${D[d.getDay()]}, ${md(d)}<br><small class="soft">${inside(d,day(d,1)).map(s=>clock(s.in)+' – '+(s.out==null?'on the clock':clock(s.out))).join('<br>')}</small></span><b>${dur(sum(d,day(d,1)))}</b></button>`}
+  put1($('hl'),h);
+}
+/* One report feeds the screen, the picture, the PDF and the copied text */
+function report(){
+  const now=new Date();let a,b,label;
+  if(kind==='week'){a=wkOf(at);b=day(a,7);const z=day(a,6);label=md(a)+' – '+md(z)+', '+z.getFullYear()}
+  if(kind==='month'){a=new Date(at.getFullYear(),at.getMonth(),1);b=new Date(at.getFullYear(),at.getMonth()+1,1);label=M[a.getMonth()]+' '+a.getFullYear()}
+  if(kind==='year'){a=new Date(at.getFullYear(),0,1);b=new Date(at.getFullYear()+1,0,1);label=String(a.getFullYear())}
+  const rows=[];
+  if(kind==='year')M.forEach((n,i)=>{const x=new Date(a.getFullYear(),i,1),y=new Date(a.getFullYear(),i+1,1),s=inside(x,y),m=sum(x,y),c=new Set(s.map(q=>key(new Date(q.in)))).size;rows.push({a:n,b:s.length?[c+(c===1?' day':' days')+' worked']:['No hours'],h:m,off:!s.length})});
+  else for(let d=a;d<b;d=day(d,1)){
+    const s=inside(d,day(d,1));if(!s.length&&kind==='month')continue;
+    rows.push({a:D[d.getDay()].slice(0,3)+', '+md(d),off:!s.length,h:sum(d,day(d,1)),b:s.length?s.map(q=>clock(q.in)+' – '+(q.out==null?'on the clock':clock(q.out))+(q.brk?' ('+q.brk+'m break)':'')+(q.note?' · '+q.note:'')):['Off']});
+  }
+  return{a,b,label,rows,total:sum(a,b),now:b>now,name:set.name||'Timesheet',emp:set.employer,file:'timesheet-'+(kind==='week'?'week-'+key(a):kind==='month'?key(a).slice(0,7):label)};
+}
+function sheet(){
+  const r=report();$('pl').textContent=r.label;$('pn').disabled=r.now;
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===kind));
+  put1($('paper'),`<div class="top"><div><h2>${esc(r.name)}</h2>${r.emp?`<p>${esc(r.emp)}</p>`:''}<p>${esc(r.label)}</p></div><div class="tot"><b>${dur(r.total)}</b><p>${(r.total/60).toFixed(2)} hours</p></div></div>`+
+    (r.rows.length?r.rows.map(x=>`<div class="r ${x.off?'off':''}"><b>${x.a}</b><span>${x.b.map(esc).join('<br>')}</span><b>${x.off?'–':dur(x.h)}</b></div>`).join(''):'<p style="padding:16px 0 4px">No hours recorded this month.</p>'));
+  if(!libs)libs=Promise.all(['jspdf.umd.min.js','xlsx.full.min.js'].map(u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{libs=null;no()};document.head.append(s)})));
+  libs.catch(()=>{});
+}
+let libs=null;
+
+/* ---------- files ---------- */
+const MIME={pdf:'application/pdf',png:'image/png',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+// iPhone gets its own share sheet (Messages, Mail, Save to Files); computers get a normal download
+async function save(name,make){
+  let f;try{f=new File([await make()],name,{type:MIME[name.split('.').pop()]})}catch{toast('That file didn’t save. Try again, or take a screenshot.');return}
+  const down=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);toast('File saved')};
+  if(!navigator.maxTouchPoints||!navigator.canShare?.({files:[f]}))return down();
+  const share=()=>navigator.share({files:[f]});
+  try{await share()}catch(e){if(e?.name!=='AbortError')toast('Your file is ready',()=>share().catch(x=>{if(x?.name!=='AbortError')down()}),'Share it')}
+}
+async function pdf(){
+  const r=report();if(!self.jspdf){sheet();await libs}
+  const d=new jspdf.jsPDF({unit:'pt',format:'letter'}),L=54,R=558;let y=66;
+  const txt=(s,x,o={})=>{d.setFont('helvetica',o.b?'bold':'normal');d.setFontSize(o.z||11);d.setTextColor(o.c||'#0a2540');d.text(s,x,o.y||y,{align:o.r?'right':'left'})};
+  const rule=(w,c)=>{d.setDrawColor(c);d.setLineWidth(w);d.line(L,y,R,y)};
+  txt(r.name,L,{b:1,z:22});txt(dur(r.total),R,{b:1,z:22,r:1});y+=20;
+  txt((r.emp?r.emp+'  |  ':'')+r.label,L,{c:'#41597a'});txt((r.total/60).toFixed(2)+' hours',R,{r:1,c:'#41597a'});y+=14;rule(1.5,'#0a2540');y+=20;
+  for(const x of r.rows){
+    d.setFont('helvetica','normal');d.setFontSize(11);const ls=x.b.flatMap(s=>d.splitTextToSize(s,310)),h=ls.length*15+8;
+    if(y+h>730){d.addPage();y=60}
+    txt(x.a,L,{b:!x.off});txt(x.off?'-':dur(x.h),R,{b:!x.off,r:1});
+    ls.forEach((s,i)=>txt(s,L+110,{y:y+i*15,c:x.off?'#6a7f99':'#0a2540'}));
+    y+=h-8;d.setDrawColor('#d5e0ec');y-=6;rule(.6,'#d5e0ec');y+=20;
+  }
+  if(y>670){d.addPage();y=60}
+  y+=2;txt('Total',L,{b:1,z:13});txt(dur(r.total),R,{b:1,z:13,r:1});y+=56;
+  d.setDrawColor('#0a2540');d.setLineWidth(.8);d.line(L,y,L+240,y);d.line(R-200,y,R,y);y+=14;txt('Signature',L,{z:10,c:'#41597a'});txt('Date',R-200,{z:10,c:'#41597a'});
+  return d.output('blob');
+}
+async function book(rows,title){
+  if(!self.XLSX){sheet();await libs}
+  const ser=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5+25569,tm=t=>{const d=new Date(t);return{t:'n',v:(d.getHours()*60+d.getMinutes())/1440,z:'h:mm AM/PM'}},T=v=>({t:'s',v:String(v)});
+  const g=[[T(set.name||'Timesheet')],[T([set.employer,title].filter(Boolean).join(' | '))],[],['Date','Day','Clock in','Clock out','Break (min)','Hours','Note'].map(T)];
+  for(const s of rows){const d=new Date(s.in);g.push([{t:'n',v:ser(d),z:'mmm d, yyyy'},T(D[d.getDay()]),tm(s.in),s.out==null?T('On the clock'):tm(s.out),{t:'n',v:s.brk||0},{t:'n',v:mins(s)/60,z:'0.00'},T(s.note||'')])}
+  const n=g.length;g.push([],[T('Total hours'),,,,,{t:'n',v:rows.reduce((t,s)=>t+mins(s),0)/60,z:'0.00',...(rows.length?{f:`SUM(F5:F${n})`}:{})}]);
+  const ws=XLSX.utils.aoa_to_sheet(g);ws['!cols']=[14,12,12,14,12,9,36].map(wch=>({wch}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Timesheet');
+  return new Uint8Array(XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+}
+async function png(){
+  const r=report(),c=document.createElement('canvas'),g=c.getContext('2d'),W=1080,P=60,F='"Hanken Grotesk",system-ui,sans-serif';
+  await document.fonts?.ready;
+  const f=(z,w=400)=>g.font=w+' '+z+'px '+F,wrap=(s,w)=>{const o=[];let l='';for(const k of s.split(' ')){const t=l?l+' '+k:k;if(l&&g.measureText(t).width>w){o.push(l);l=k}else l=t}return[...o,l]};
+  f(34);const rs=r.rows.map(x=>({...x,l:x.b.flatMap(s=>wrap(s,510))})),top=r.emp?240:196;
+  c.width=W;c.height=top+rs.reduce((t,x)=>t+x.l.length*44+36,0)+70;
+  g.fillStyle='#fff';g.fillRect(0,0,W,c.height);
+  const t=(s,x,y,z,w,col='#0a2540',al='left',mx)=>{f(z,w);g.fillStyle=col;g.textAlign=al;g.fillText(s,x,y,mx)};
+  t(r.name,P,100,56,600,undefined,'left',620);t(dur(r.total),W-P,104,68,600,undefined,'right');
+  if(r.emp)t(r.emp,P,150,34,400,'#41597a','left',620);t(r.label,P,r.emp?196:150,34,400,'#41597a');t((r.total/60).toFixed(2)+' hours',W-P,154,34,400,'#41597a','right');
+  g.fillStyle='#0a2540';g.fillRect(P,top-20,W-2*P,4);let y=top;
+  for(const x of rs){const k=x.off?'#6a7f99':'#0a2540';t(x.a,P,y+40,34,x.off?400:600,k);x.l.forEach((s,i)=>t(s,310,y+40+i*44,34,400,k));t(x.off?'–':dur(x.h),W-P,y+40,34,x.off?400:600,k,'right');y+=x.l.length*44+36;g.fillStyle='#d5e0ec';g.fillRect(P,y-8,W-2*P,2)}
+  return new Promise(ok=>c.toBlob(ok,'image/png'));
+}
+$('pdf').onclick=()=>save(report().file+'.pdf',pdf);
+$('xls').onclick=()=>{const r=report();save(r.file+'.xlsx',()=>book(inside(r.a,r.b),r.label))};
+$('png').onclick=()=>save(report().file+'.png',png);
+$('all').onclick=()=>{$('dset').close();save('all-hours-'+key(new Date())+'.xlsx',()=>book(list,'All hours'))};
+$('copy').onclick=async()=>{const r=report();try{await navigator.clipboard.writeText([r.name+(r.emp?', '+r.emp:''),r.label,'',...r.rows.map(x=>x.a+': '+(x.off?'–':x.b.join('; ')+' = '+dur(x.h))),'','Total: '+dur(r.total)+' ('+(r.total/60).toFixed(2)+' hours)'].join('\n'));toast('Copied. Paste it into a message.')}catch{toast('Copying isn’t allowed here. Take a screenshot instead.')}};
+
+/* ---------- actions ---------- */
+let tt,undo=null;
+function toast(s,u,l='Undo'){$('toast').lastElementChild.textContent=l;clearTimeout(tt);undo=u||null;$('toast').firstElementChild.textContent=s;$('toast').lastElementChild.hidden=!u;$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,u?9000:3500)}
+$('toast').lastElementChild.onclick=()=>{$('toast').hidden=true;undo?.()};
+let last=0;
+$('punch').onclick=()=>{
+  if(Date.now()-last<900)return;last=Date.now();
+  const a=active(),now=Date.now();
+  if(a){const s={...a,out:Math.max(now,a.in)};put(s);toast('Clocked out at '+clock(now),()=>put({...a,out:null}))}
+  else{const s={id:newId(now),in:now,out:null,brk:0,note:'',del:false};put(s);toast('Clocked in at '+clock(now),()=>put({...s,del:true}))}
+};
+$('forgot').onclick=()=>{const a=active();edit(a&&Date.now()-a.in>16*36e5?a:null,key(new Date()))};
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw();scrollTo(0,0)});
+const mo=n=>{const d=new Date(yy,mm+n,1);yy=d.getFullYear();mm=d.getMonth();draw();scrollTo(0,0)};
+$('yp').onclick=()=>mo(-1);$('yn').onclick=()=>mo(1);
+$('jump').onchange=e=>{const v=e.target.value;if(v){yy=+v.slice(0,4);mm=v.slice(5)-1;e.target.value='';draw()}};
+$('hadd').onclick=()=>edit(null,key(new Date()));
+$('hl').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.w){kind='week';at=from(b.dataset.w);tab='sheet';draw();scrollTo(0,0)}else{openDay=b.dataset.d;dayList();$('dday').showModal()}};
+$('seg').onclick=e=>{const b=e.target.closest('button');if(b){kind=b.dataset.k;draw()}};
+const step=n=>{at=kind==='week'?day(wkOf(at),7*n):kind==='month'?new Date(at.getFullYear(),at.getMonth()+n,1):new Date(at.getFullYear()+n,0,1);draw()};
+$('pp').onclick=()=>step(-1);$('pn').onclick=()=>step(1);
+$('days').onclick=e=>{const b=e.target.closest('button');if(b&&ready){openDay=b.dataset.d;dayList();$('dday').showModal()}};
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+function dayList(){
+  const d=from(openDay),s=inside(d,day(d,1));
+  $('ddt').textContent=D[d.getDay()]+', '+md(d)+(s.length?': '+dur(sum(d,day(d,1))):'');$('dda').disabled=d>new Date();
+  put1($('ddl'),s.map(x=>`<button class="row" data-i="${esc(x.id)}" style="padding:8px 0"><span>${clock(x.in)} – ${x.out==null?'on the clock':clock(x.out)}<br><small class="soft">${x.brk?esc(x.brk)+'m break. ':''}${esc(x.note)||'Tap to edit'}</small></span><b>${dur(mins(x))}</b></button>`).join('')||'<p class="soft">No hours this day.</p>');
+}
+$('ddl').onclick=e=>{const b=e.target.closest('button'),s=b&&list.find(x=>x.id===b.dataset.i);if(s){$('dday').close();edit(s)}};
+$('dda').onclick=()=>{$('dday').close();edit(null,openDay)};
+function edit(s,k){
+  editing=s?s.id:null;$('det').textContent=s?'Edit shift':'Add a shift';$('del').hidden=!s;$('eerr').textContent='';
+  $('edate').max=key(new Date());$('edate').value=s?key(new Date(s.in)):k;$('ein').value=s?hm(new Date(s.in)):'';$('eout').value=s&&s.out!=null?hm(new Date(s.out)):'';
+  $('ebrk').value=s?.brk||'';$('enote').value=s?.note||'';$('dedit').showModal();
+}
+$('fe').onsubmit=e=>{
+  e.preventDefault();const old=editing&&list.find(x=>x.id===editing),no=m=>{$('eerr').textContent=m};
+  if(!$('edate').value||!$('ein').value)return no('Enter the date and clock-in time.');
+  const d=from($('edate').value),mk=(v,n=0)=>{const[h,m]=v.split(':').map(Number);return+new Date(d.getFullYear(),d.getMonth(),d.getDate()+n,h,m)};
+  const a=mk($('ein').value),o=$('eout').value;let b=null;
+  if(o){if(o===$('ein').value)return no('Clock-in and clock-out are the same time.');b=mk(o,o<$('ein').value?1:0)}
+  else if(!old||old.out!=null)return no('Enter the clock-out time.');
+  if(fl(a)>fl(Date.now()))return no('The clock-in time hasn’t happened yet.');
+  if(b&&fl(b)>fl(Date.now()))return no('The clock-out time hasn’t happened yet. Check AM and PM.');
+  const brk=Math.max(0,Math.round(+$('ebrk').value||0));
+  if(brk&&brk>=fl(b??Date.now())-fl(a))return no('The break is longer than the shift.');
+  const hit=list.find(x=>x.id!==editing&&fl(x.in)<fl(b??Date.now())&&fl(x.out??Date.now())>fl(a));
+  if(hit)return no('That overlaps the '+md(new Date(hit.in))+' shift, '+clock(hit.in)+' – '+(hit.out==null?'on the clock':clock(hit.out))+'.');
+  const s={...(old||{id:newId(a),del:false}),in:a,out:b,brk,note:$('enote').value.trim()};
+  $('dedit').close();put(s);toast(old?'Shift updated':'Shift added',()=>put(old?old:{...s,del:true}));
+};
+$('del').onclick=()=>{const s=list.find(x=>x.id===editing);$('dedit').close();if(s){put({...s,del:true});toast('Shift deleted',()=>put(s))}};
+function bins(){put1($('binl'),bin.map(s=>`<div class="row"><span>${md(new Date(s.in))}, ${new Date(s.in).getFullYear()}<br><small class="soft">${clock(s.in)} – ${s.out==null?'no clock-out':clock(s.out)}</small></span><button class="line" data-i="${esc(s.id)}">Restore</button></div>`).join('')||'<p class="soft">None. Anything you delete can be restored here.</p>')}
+$('binl').onclick=e=>{const b=e.target.closest('button'),s=b&&bin.find(x=>x.id===b.dataset.i);if(s){put({...s,del:false});bins()}};
+$('gear').onclick=()=>{$('sname').value=set.name;$('semp').value=set.employer;$('sws').value=set.ws;$('serr').textContent='';bins();$('dset').showModal()};
+$('fs').onsubmit=e=>{
+  e.preventDefault();set={name:$('sname').value.trim(),employer:$('semp').value.trim(),ws:+$('sws').value,v:(set.v||0)+1};
+  setDirty=true;keep();draw();flush();$('dset').close();toast('Settings saved');
+};
+/* ---------- link and start ---------- */
+const idOf=s=>(String(s).match(/AKfy[\w-]{20,}/)||[''])[0];
+$('mine').onclick=async()=>{try{await navigator.clipboard.writeText(location.href.split('#')[0]+'#'+link);$('dset').close();toast('Private link copied')}catch{$('serr').textContent='Copying didn’t work. Try again.'}};
+$('dlink').addEventListener('cancel',e=>e.preventDefault());
+$('fl').onsubmit=e=>{e.preventDefault();const i=idOf($('lurl').value);if(!i){$('lerr').textContent='That isn’t a Google web app link. It should end in /exec.';return}link=i;$('dlink').close();start()};
+addEventListener('hashchange',()=>{const i=idOf(location.hash);if(i&&i!==link)location.reload()});
+link=idOf(location.hash)||(()=>{try{return localStorage.getItem('time-clock-link')||''}catch{return''}})();
+build();draw();setInterval(tick,1000);setInterval(()=>{if(!document.hidden&&link){draw();if(Date.now()-synced>3e5)flush()}},30000);
+if(link)start();else{$('state').textContent='Not connected yet';$('dlink').showModal()}
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
